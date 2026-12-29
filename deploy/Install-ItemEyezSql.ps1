@@ -121,6 +121,9 @@ WHERE object_id = OBJECT_ID(N'dbo.ItemEyezSchema', N'U') AND name = N'Version' A
             $null = Invoke-SetupSql 'CREATE DATABASE [ITEMEYEZ]'
             $db.ChangeDatabase('ITEMEYEZ')
         }
+        if ((Invoke-SetupSql 'SELECT compatibility_level FROM sys.databases WHERE database_id = DB_ID()') -lt 130) {
+            throw 'ITEMEYEZ requires SQL Server compatibility level 130 or higher for OPENJSON.'
+        }
         # SqlServer.sql is a single, transactional batch from the reviewed setup package.
         $null = Invoke-SetupSql $Schema
         $db.ChangeDatabase('master')

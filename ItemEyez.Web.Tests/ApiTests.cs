@@ -139,6 +139,23 @@ public class ApiTests
     }
 
     [TestMethod]
+    [DataRow("")]
+    [DataRow("master")]
+    [DataRow("model")]
+    [DataRow("tempdb")]
+    [DataRow("msdb")]
+    [DataRow("UnrelatedApp")]
+    [DataRow("ItemEyezTest_Invalid")]
+    public void RejectsWrongSqlCatalogBeforeOpeningAConnection(string catalog)
+    {
+        using var invalid = site.WithWebHostBuilder(builder =>
+            builder.UseSetting("ConnectionStrings:ItemEyez", $"Data Source=.;Database={catalog};Integrated Security=True"));
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => invalid.CreateClient());
+        StringAssert.Contains(error.Message, "dedicated ITEMEYEZ database");
+        Assert.IsFalse(File.Exists(Path.Combine(data, "inventory.sqlite")));
+    }
+
+    [TestMethod]
     public async Task EmptySqlServerSidecarStopsStartupInsteadOfFallingBackToSqlite()
     {
         var settings = Path.Combine(data, "settings.json");

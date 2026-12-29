@@ -25,6 +25,20 @@ try {
     $null = $command.ExecuteNonQuery()
     $created = $true
     $master.ChangeDatabase($name)
+    # Reproduce an accidental schema run in a populated database, only in this test database.
+    $command.CommandText = 'CREATE TABLE dbo.UnrelatedTable (Id int NOT NULL)'
+    $null = $command.ExecuteNonQuery()
+    $command.CommandText = $schema
+    try {
+        $null = $command.ExecuteNonQuery()
+        throw 'The schema accepted a database with unrelated tables.'
+    } catch {
+        if ($_.Exception.GetBaseException().Number -ne 50004) { throw }
+    }
+    $command.CommandText = 'SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0'
+    if ($command.ExecuteScalar() -ne 1) { throw 'The rejected schema created tables.' }
+    $command.CommandText = 'DROP TABLE dbo.UnrelatedTable'
+    $null = $command.ExecuteNonQuery()
     $command.CommandText = $schema
     $null = $command.ExecuteNonQuery()
     # A provisioning retry must leave the schema intact.

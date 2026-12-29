@@ -1,5 +1,12 @@
--- Run in the dedicated ItemEyez database as the installer, never as the web identity.
+-- Do not run this file in SSMS. Run Install-ItemEyezSql.ps1 in Windows PowerShell.
+-- The installer creates ITEMEYEZ, selects it and grants the IIS identity access.
 SET XACT_ABORT ON;
+IF DB_ID() <= 4 OR (DB_NAME() <> N'ITEMEYEZ' AND
+   (LEN(DB_NAME()) <> 45 OR LEFT(DB_NAME(), 13) <> N'ItemEyezTest_'
+    OR RIGHT(DB_NAME(), 32) COLLATE Latin1_General_100_BIN2 LIKE N'%[^0-9a-fA-F]%'))
+    THROW 50003, 'Wrong database. Run Install-ItemEyezSql.ps1 in Windows PowerShell on the IIS server.', 1;
+IF OBJECT_ID(N'dbo.ItemEyezSchema', N'U') IS NULL AND EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0)
+    THROW 50004, 'This database already contains unrelated tables. No changes made.', 1;
 BEGIN TRANSACTION;
 
 IF OBJECT_ID(N'dbo.ItemEyezSchema', N'U') IS NULL

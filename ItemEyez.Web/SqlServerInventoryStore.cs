@@ -5,8 +5,24 @@ using Microsoft.Data.SqlClient;
 
 namespace ItemEyez.Web;
 
-internal sealed class SqlServerInventoryStore(string connectionString) : InventoryStore
+internal sealed class SqlServerInventoryStore : InventoryStore
 {
+    private readonly string connectionString;
+
+    public SqlServerInventoryStore(string connectionString)
+    {
+        // A missing catalog can silently route a Windows login to its default database.
+        var options = new SqlConnectionStringBuilder(connectionString);
+        var catalog = options.InitialCatalog;
+        const string testPrefix = "ItemEyezTest_";
+        bool scratch = catalog.StartsWith(testPrefix, StringComparison.Ordinal) &&
+            Guid.TryParseExact(catalog.AsSpan(testPrefix.Length), "N", out _);
+        if (options.AttachDBFilename.Length != 0 ||
+            (!string.Equals(catalog, "ITEMEYEZ", StringComparison.OrdinalIgnoreCase) && !scratch))
+            throw new InvalidOperationException("The ItemEyez SQL connection must specify the dedicated ITEMEYEZ database.");
+        this.connectionString = connectionString;
+    }
+
     // Serialize creation and reads of a single account with the version change in Replace.
     // The range lock also covers the first concurrent requests for a new account.
     private const string EnsureAccount = """

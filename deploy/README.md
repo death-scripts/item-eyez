@@ -35,7 +35,9 @@ The installer checks the GitHub branch, creates the site and **ItemEyez-PullProd
 
 ## SQL Server Express
 
-On the VM, use a Windows account with local administrator and SQL provisioning rights. Extract the **ItemEyez-VM-Setup.zip** matching the [live revision](https://itemeyez.us/itemeyez-revision.txt). Keep the SQL file and script together. In elevated 64-bit Windows PowerShell run the following from that directory.
+**Run the PowerShell installer on the IIS VM. Do not execute `SqlServer.sql` in SSMS.** The installer selects the standalone database, provisions the IIS account and configures the API. Running the schema alone skips those steps.
+
+Use a Windows account with local administrator and SQL provisioning rights. Extract the **ItemEyez-VM-Setup.zip** matching the [live revision](https://itemeyez.us/itemeyez-revision.txt). Keep the SQL file and script together. In elevated 64-bit Windows PowerShell run the following from that directory.
 
 ```powershell
 .\Install-ItemEyezSql.ps1
@@ -74,7 +76,7 @@ Enter every provider you want to keep. Leave unused IDs blank. Enter secrets onl
 
 ## Operation and recovery
 
-After publishing, the workflow waits up to seven minutes for the VM to serve that commit over HTTPS. It checks the home page, database, anonymous session, and inventory access. A newer push takes over verification if the VM skips an intermediate release. A failed public check flags the workflow for investigation. The VM handles local rollback separately.
+After publishing, the workflow waits up to seven minutes for the VM to serve that commit over HTTPS. It checks the home page, SQL Server connection, anonymous session and inventory access. On a fresh VM, complete SQL setup before the public check can pass. A newer push takes over verification if the VM skips an intermediate release. A failed public check flags the workflow for investigation. The VM handles local rollback separately.
 
 Run the same read-only checks from a checkout of the deployed commit. Omit either provider until you have configured it, or omit the entire `-RequireProvider` argument while registration is pending. This confirms the advertised providers. Complete a browser login to test the credentials.
 
