@@ -16,6 +16,7 @@
 //              ███████║╚██████╗██║  ██║██║██║        ██║   ███████║
 //              ╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝╚═╝        ╚═╝   ╚══════╝
 // ----------------------------------------------------------------------------
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -115,11 +116,15 @@ namespace Item_eyez.Views
         /// <param name="e">The <see cref="RoutedEventArgs"/> instance containing the event data.</param>
         private void AddContainer_OnClick(object sender, RoutedEventArgs e)
         {
-            Guid id = this.db.AddContainer("New Container", string.Empty);
+            Guid id = Guid.NewGuid();
+            Guid? parentContainerId = null;
             if (sender is MenuItem { DataContext: Container parent })
             {
-                this.db.AssociateItemWithContainer(id, parent.Id);
+                parentContainerId = parent.Id;
             }
+
+            var command = new AddContainerCommand(this.db, id, "New Container", string.Empty, parentContainerId);
+            UndoRedoManager.Instance.Execute(command);
         }
 
         /// <summary>
@@ -136,11 +141,15 @@ namespace Item_eyez.Views
         /// <param name="e">The <see cref="RoutedEventArgs"/> instance containing the event data.</param>
         private void AddItem_OnClick(object sender, RoutedEventArgs e)
         {
-            Guid id = this.db.AddItem("New Item", string.Empty, 0m, string.Empty);
+            Guid id = Guid.NewGuid();
+            Guid? parentContainerId = null;
             if (sender is MenuItem { DataContext: Container parent })
             {
-                this.db.AssociateItemWithContainer(id, parent.Id);
+                parentContainerId = parent.Id;
             }
+
+            var command = new AddItemCommand(this.db, id, "New Item", string.Empty, 0m, string.Empty, parentContainerId);
+            UndoRedoManager.Instance.Execute(command);
         }
 
         /// <summary>
@@ -155,7 +164,12 @@ namespace Item_eyez.Views
         /// </summary>
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">The <see cref="RoutedEventArgs"/> instance containing the event data.</param>
-        private void AddRoomRoot_Click(object sender, RoutedEventArgs e) => this.db.AddRoom("New Room", string.Empty);
+        private void AddRoomRoot_Click(object sender, RoutedEventArgs e)
+        {
+            Guid id = Guid.NewGuid();
+            var command = new AddRoomCommand(this.db, id, "New Room", string.Empty);
+            UndoRedoManager.Instance.Execute(command);
+        }
 
         /// <summary>
         /// Clears the selection and editing state.
@@ -181,22 +195,29 @@ namespace Item_eyez.Views
         {
             if (sender is MenuItem { DataContext: HierarchyNode node })
             {
+                IUndoRedoCommand? command = null;
                 switch (node.Entity)
                 {
                     case Item item:
-                        this.db.DeleteItem(item.Id);
+                        command = new DeleteItemCommand(this.db, item);
                         break;
 
                     case Container cont:
-                        this.db.DeleteContainer(cont.Id);
+                        command = new DeleteContainerCommand(this.db, cont);
                         break;
 
                     case Room room:
-                        this.db.DeleteRoom(room.Id);
+                        command = new DeleteRoomCommand(this.db, room);
                         break;
 
                     default:
-                        throw new Exception("Unexpected Case");
+                        // Ignore unknown types or throw
+                        break;
+                }
+
+                if (command != null)
+                {
+                    UndoRedoManager.Instance.Execute(command);
                 }
             }
         }
@@ -302,6 +323,36 @@ namespace Item_eyez.Views
         }
 
         /// <summary>
+        /// Finds the parent node of the specified node.
+        /// </summary>
+        /// <param name="nodes">The nodes to search recursively.</param>
+        /// <param name="target">The target node.</param>
+        /// <param name="currentParent">The current parent node.</param>
+        /// <returns>The parent node if found; otherwise, <c>null</c>.</returns>
+        private static HierarchyNode? FindParentNode(ObservableCollection<HierarchyNode> nodes, HierarchyNode target)
+        {
+            foreach (var node in nodes)
+            {
+                if (node == target)
+                {
+                    return null; // found at this level, parent is whatever passed as context (handled by caller)
+                }
+
+                if (node.Children.Contains(target))
+                {
+                    return node;
+                }
+
+                var found = FindParentNode(node.Children, target);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
         /// Handles the Drop event of the Tree control.
         /// </summary>
         /// <param name="sender">The source of the event.</param>
@@ -321,95 +372,94 @@ namespace Item_eyez.Views
 
             TreeView treeView = (TreeView)sender;
             TreeViewItem? targetItem = GetContainerFromEvent(treeView, e.OriginalSource as DependencyObject);
+            HierarchyNode? targetNode = targetItem?.DataContext as HierarchyNode;
             OrganizeViewModel vm = (OrganizeViewModel)this.DataContext;
 
-            this.db.BeginBatch();
-            try
+            var commands = new List<IUndoRedoCommand>();
+
+            foreach (HierarchyNode node in nodes)
             {
-                foreach (HierarchyNode node in nodes)
+                if (node == targetNode) continue;
+                if (node.Entity is Room && targetNode?.Entity is Container) continue;
+
+                // Identify Old Parent (necessary primarily for Rooms, but useful for verification)
+                // Note: Item and Container entities store their parent info, but Room doesn't effectively.
+                // We use helper to find the HierarchyNode parent.
+                HierarchyNode? oldParentNode = FindParentNode(vm.Roots, node);
+                // Also check RightRoots if not found?
+                if (oldParentNode == null)
                 {
-                    _ = RemoveNode(vm.Roots, node);
-                    _ = RemoveNode(vm.RightRoots, node);
+                    oldParentNode = FindParentNode(vm.RightRoots, node);
                 }
 
-                if (targetItem == null)
-                {
-                    // dropping on empty space adds to root
-                    ObservableCollection<HierarchyNode> list = treeView == this.tree ? vm.Roots : vm.RightRoots;
-                    foreach (HierarchyNode node in nodes)
-                    {
-                        list.Add(node);
-                        if (node.Entity is Room r)
-                        {
-                            this.db.SetRoomParent(r.Id, null);
-                        }
-                    }
+                Guid? oldParentId = oldParentNode?.Id;
 
-                    e.Handled = true;
+                // For Rooms: we need a MoveEntityCommand capable of using this "oldParentId"
+                // because Room object doesn't store "ParentRoomId".
+
+                Guid? targetContainerId = null;
+                Guid? targetRoomId = null;
+                Guid? targetRoomParentId = null;
+
+                if (targetNode == null)
+                {
+                    // Dropping to Root
+                    // No container, no room (null)
                 }
                 else
                 {
-                    if (targetItem.DataContext is not HierarchyNode target)
+                    if (targetNode.Entity is Container c)
                     {
-                        return;
+                        targetContainerId = c.Id;
                     }
-
-                    foreach (HierarchyNode node in nodes)
+                    else if (targetNode.Entity is Room r)
                     {
-                        if (node == target)
+                        if (node.Entity is Room)
                         {
-                            continue;
+                            targetRoomParentId = r.Id;
                         }
-
-                        if (node.Entity is Room && target.Entity is Container)
+                        else
                         {
-                            continue; // containers cannot hold rooms
-                        }
-
-                        target.Children.Add(node);
-                        target.IsExpanded = true;
-                        if (node.Entity is Item item)
-                        {
-                            if (target.Entity is Container tc)
-                            {
-                                item.ContainedIn = tc;
-                            }
-                            else if (target.Entity is Room tr)
-                            {
-                                item.StoredIn = tr;
-                            }
-                        }
-                        else if (node.Entity is Container sc)
-                        {
-                            if (target.Entity is Container tc)
-                            {
-                                sc.ContainedIn = tc;
-                            }
-                            else if (target.Entity is Room tr)
-                            {
-                                sc.StoredIn = tr;
-                            }
-                        }
-                        else if (node.Entity is Room sr && target.Entity is Room trRoom)
-                        {
-                            this.db.SetRoomParent(sr.Id, trRoom.Id);
+                            targetRoomId = r.Id; // Items/Containers in a Room
                         }
                     }
                 }
+
+                if (node.Entity is Room roomEnt)
+                {
+                   commands.Add(new MoveEntityCommand(this.db, roomEnt, oldParentId, targetRoomParentId));
+                }
+                else
+                {
+                   // Items and Containers
+                   commands.Add(new MoveEntityCommand(this.db, node.Entity, targetContainerId, targetRoomId));
+                }
             }
-            finally
+
+            if (commands.Count > 0)
             {
-                this.db.EndBatch();
+                var batch = new BatchCommand(this.db, "Move Items", commands);
+                UndoRedoManager.Instance.Execute(batch);
+
+                // Expand target for better UX
+                if (targetNode != null)
+                {
+                    targetNode.IsExpanded = true;
+                }
             }
 
             this.ClearSelection();
-            vm.RefreshSearch();
+
+            // Note: DB updates trigger DataChanged event in OrganizeViewModel, which calls Load(),
+            // so we don't need manual UI updates here.
 
             if (this.highlighted != null)
             {
                 this.highlighted.IsDropTarget = false;
                 this.highlighted = null;
             }
+
+            e.Handled = true;
         }
 
         /// <summary>

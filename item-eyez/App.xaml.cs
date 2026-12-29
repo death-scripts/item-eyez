@@ -21,7 +21,6 @@ using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
-using Item_eyez.Database;
 using Item_eyez.Logging;
 using Item_eyez.Themes;
 
@@ -53,13 +52,6 @@ namespace Item_eyez
             try
             {
                 ThemeManager.ApplyThemeFromConfig();
-
-                string serverConnectionString = "Server=localhost\\SQLEXPRESS;Integrated Security=true;TrustServerCertificate=True;";
-                string databaseName = "ITEMEYEZ";
-
-                DatabaseInitializer.InitializeDatabase(serverConnectionString, databaseName);
-
-                _ = ItemEyezDatabase.Instance("Server=localhost\\SQLEXPRESS;Database=ITEMEYEZ;Integrated Security=true;TrustServerCertificate=True;");
             }
             catch (Exception ex)
             {

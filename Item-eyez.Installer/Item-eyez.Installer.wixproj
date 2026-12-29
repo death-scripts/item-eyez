@@ -3,25 +3,16 @@
     <OutputName>ItemEyezInstaller</OutputName>
     <OutputType>Package</OutputType>
     <Platform>x64</Platform>
+    <DesktopPublish>$(MSBuildProjectDirectory)\obj\$(Configuration)\desktop</DesktopPublish>
+    <DefineConstants>$(DefineConstants);DesktopPublish=$(DesktopPublish)</DefineConstants>
+    <DOTNET_HOST_PATH Condition="'$(DOTNET_HOST_PATH)' == ''">dotnet</DOTNET_HOST_PATH>
   </PropertyGroup>
+  <!-- Package only the published desktop executable. A normal build folder can
+       contain stale files from the SQL edition and locally exported inventories. -->
+  <Target Name="PublishDesktop" BeforeTargets="CoreCompile">
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; publish ..\Item-eyez\Item-eyez.csproj -c &quot;$(Configuration)&quot; -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o &quot;$(DesktopPublish)&quot;" />
+  </Target>
   <ItemGroup>
-    <ProjectReference Include="..\item-eyez\item-eyez.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <HarvestDirectory Include="..\item-eyez\bin\$(Configuration)\net8.0-windows">
-      <ComponentGroupName>ApplicationFiles</ComponentGroupName>
-      <DirectoryRefId>INSTALLFOLDER</DirectoryRefId>
-      <HarvestType>directory</HarvestType>
-      <SuppressCom>true</SuppressCom>
-      <SuppressRegistry>true</SuppressRegistry>
-      <SuppressRootDirectory>true</SuppressRootDirectory>
-    </HarvestDirectory>
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="WixToolset.Heat" Version="4.0.6" />
-    <PackageReference Include="WixToolset.Sql.wixext" Version="4.0.6" />
     <PackageReference Include="WixToolset.UI.wixext" Version="4.0.6" />
-    <PackageReference Include="WixToolset.Bal.wixext" Version="4.0.6" />
-    <PackageReference Include="WixToolset.Util.wixext" Version="4.0.6" />
   </ItemGroup>
 </Project>

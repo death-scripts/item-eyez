@@ -16,6 +16,7 @@
 //              ███████║╚██████╗██║  ██║██║██║        ██║   ███████║
 //              ╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝╚═╝        ╚═╝   ╚══════╝
 // ----------------------------------------------------------------------------
+using System.ComponentModel;
 using System.Data;
 using System.Data.OleDb;
 using System.Diagnostics;
@@ -68,11 +69,38 @@ namespace Item_eyez.Viewmodels
         private static readonly string[] StringArrayValue = ["room", "kitchen", "closet", "garage", "pantry", "shop"];
 
         /// <summary>
+        /// The undo command.
+        /// </summary>
+        private RelayCommand? undoCommand;
+
+        /// <summary>
+        /// The redo command.
+        /// </summary>
+        private RelayCommand? redoCommand;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="MainViewModel" /> class.
         /// </summary>
         public MainViewModel()
         {
+            PropertyChangedEventManager.AddHandler(UndoRedoManager.Instance, this.OnHistoryChanged, string.Empty);
         }
+
+        private void OnHistoryChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            this.undoCommand?.RaiseCanExecuteChanged();
+            this.redoCommand?.RaiseCanExecuteChanged();
+        }
+
+        /// <summary>
+        /// Gets the undo command.
+        /// </summary>
+        public ICommand UndoCommand => this.undoCommand ??= new RelayCommand(UndoRedoManager.Instance.Undo, () => UndoRedoManager.Instance.CanUndo);
+
+        /// <summary>
+        /// Gets the redo command.
+        /// </summary>
+        public ICommand RedoCommand => this.redoCommand ??= new RelayCommand(UndoRedoManager.Instance.Redo, () => UndoRedoManager.Instance.CanRedo);
 
         /// <summary>
         /// Gets the import access command.
@@ -193,13 +221,12 @@ namespace Item_eyez.Viewmodels
         {
             try
             {
-                string connectionString = $"Provider=Microsoft.ACE.OLEDB.12.0;Data Source={filePath};";
-                OleDbConnection oleDbConnection = new(connectionString);
-                using OleDbConnection connection = oleDbConnection;
+                OleDbConnectionStringBuilder settings = new() { Provider = "Microsoft.ACE.OLEDB.12.0", DataSource = filePath };
+                using OleDbConnection connection = new(settings.ConnectionString);
                 connection.Open();
 
                 DataTable tables = connection.GetSchema("Tables");
-                if (tables.Rows.Count == 0 || tables == null)
+                if (tables.Rows.Count == 0)
                 {
                     throw new Exception("No tables found in database");
                 }
@@ -210,144 +237,147 @@ namespace Item_eyez.Viewmodels
                 DataTable data = new();
                 _ = adapter.Fill(data);
 
-                ItemEyezDatabase db = ItemEyezDatabase.Instance();
-                Dictionary<string, Container> containers = db.GetContainersWithRelationships().ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
-                Dictionary<string, Room> rooms = db.GetRoomsList().ToDictionary(r => r.Name, StringComparer.OrdinalIgnoreCase);
-
-                ProgressWindow progress = new()
-                {
-                    Owner = Application.Current.MainWindow,
-                };
+                Window owner = Application.Current.MainWindow;
+                ProgressWindow progress = new() { Owner = owner };
                 progress.Bar.Maximum = data.Rows.Count;
-                progress.Show();
-
-                int processed = 0;
-                foreach (DataRow row in data.Rows)
+                owner.IsEnabled = false;
+                try
                 {
-                    string itemName = row.Table.Columns.Contains("item") ? row["item"].ToString() ?? string.Empty : string.Empty;
-                    if (string.IsNullOrWhiteSpace(itemName))
-                    {
-                        continue;
-                    }
-
-                    string description = row.Table.Columns.Contains("description") ? row["description"].ToString() ?? string.Empty : string.Empty;
-                    string location = row.Table.Columns.Contains("location") ? row["location"].ToString() ?? string.Empty : string.Empty;
-                    string categories = string.Empty;
-                    if (row.Table.Columns.Contains("categories"))
-                    {
-                        categories = row["categories"].ToString() ?? string.Empty;
-                    }
-                    else if (row.Table.Columns.Contains("catagories"))
-                    {
-                        categories = row["catagories"].ToString() ?? string.Empty;
-                    }
-
-                    decimal value = 0m;
-                    if (row.Table.Columns.Contains("cashvalue"))
-                    {
-                        _ = decimal.TryParse(row["cashvalue"].ToString(), out value);
-                    }
-
-                    bool isContainerLocation = ContainsKeyword(location, StringArray);
-                    bool isRoomLocation = ContainsKeyword(location, StringArray0);
-
-                    Guid itemId = db.AddItem(itemName, description, value, categories);
-
-                    if (isContainerLocation)
-                    {
-                        if (!containers.TryGetValue(location, out Container? container))
-                        {
-                            Guid id = db.AddContainer(location, string.Empty);
-                            container = new Container(id, location, string.Empty);
-                            containers[location] = container;
-                        }
-
-                        db.AssociateItemWithContainer(itemId, container.Id);
-
-                        if (isRoomLocation)
-                        {
-                            string? roomKey = ContainsKeyword(location, StringArray1)
-                                ? location
-                                : ExtractKeyword(location, StringArray0);
-                            if (roomKey != null)
-                            {
-                                if (!rooms.TryGetValue(roomKey, out Room? room))
-                                {
-                                    db.AddRoom(roomKey, string.Empty);
-                                    room = db.GetRoomsList().First(r => r.Name.Equals(roomKey, StringComparison.OrdinalIgnoreCase));
-                                    rooms[roomKey] = room;
-                                }
-
-                                db.SetItemsRoom(container.Id, room.Id);
-                            }
-                        }
-
-                        string[] parts = location.Split(Separator, StringSplitOptions.RemoveEmptyEntries);
-                        if (parts.Length == 2)
-                        {
-                            string parentName = parts[1].Trim();
-                            if (!string.IsNullOrEmpty(parentName) && ContainsKeyword(parentName, StringArray))
-                            {
-                                if (!containers.TryGetValue(parentName, out Container? parent))
-                                {
-                                    Guid pid = db.AddContainer(parentName, string.Empty);
-                                    parent = new Container(pid, parentName, string.Empty);
-                                    containers[parentName] = parent;
-                                }
-
-                                db.SetItemsContainer(container.Id, parent.Id);
-
-                                if (isRoomLocation)
-                                {
-                                    string? roomKey = ContainsKeyword(parentName, StringArray1)
-                                        ? parentName
-                                        : ExtractKeyword(parentName, StringArrayValue);
-                                    if (roomKey != null)
-                                    {
-                                        if (!rooms.TryGetValue(roomKey, out Room? pr))
-                                        {
-                                            db.AddRoom(roomKey, string.Empty);
-                                            pr = db.GetRoomsList().First(r => r.Name.Equals(roomKey, StringComparison.OrdinalIgnoreCase));
-                                            rooms[roomKey] = pr;
-                                        }
-
-                                        db.SetItemsRoom(parent.Id, pr.Id);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    else
-                    {
-                        if (!isRoomLocation)
-                        {
-                            isRoomLocation = true; // default to room if uncertain
-                        }
-
-                        string roomKey = ContainsKeyword(location, StringArray0Value)
-                            ? location
-                            : ExtractKeyword(location, StringArrayValue) ?? location;
-                        if (!rooms.TryGetValue(roomKey, out Room? room))
-                        {
-                            db.AddRoom(roomKey, string.Empty);
-                            room = db.GetRoomsList().First(r => r.Name.Equals(roomKey, StringComparison.OrdinalIgnoreCase));
-                            rooms[roomKey] = room;
-                        }
-
-                        db.AssociateItemWithRoom(itemId, room.Id);
-                    }
-
-                    processed++;
-                    progress.Bar.Value = processed;
-                    _ = progress.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { }));
+                    progress.Show();
+                    ItemEyezDatabase.Instance().ImportLegacy(db => PopulateLegacyRows(db, data, progress));
+                }
+                finally
+                {
+                    owner.IsEnabled = true;
+                    progress.Close();
                 }
 
-                progress.Close();
-                _ = MessageBox.Show("Import complete", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                _ = MessageBox.Show("Data imported. Check the status bar for save progress.", "Import", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 _ = MessageBox.Show($"Failed to import: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static void PopulateLegacyRows(ItemEyezDatabase db, DataTable data, ProgressWindow progress)
+        {
+            Dictionary<string, Container> containers = db.GetContainersWithRelationships().ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, Room> rooms = db.GetRoomsList().ToDictionary(r => r.Name, StringComparer.OrdinalIgnoreCase);
+            int processed = 0;
+            foreach (DataRow row in data.Rows)
+            {
+                string itemName = row.Table.Columns.Contains("item") ? row["item"].ToString() ?? string.Empty : string.Empty;
+                if (string.IsNullOrWhiteSpace(itemName))
+                {
+                    continue;
+                }
+
+                string description = row.Table.Columns.Contains("description") ? row["description"].ToString() ?? string.Empty : string.Empty;
+                string location = row.Table.Columns.Contains("location") ? row["location"].ToString() ?? string.Empty : string.Empty;
+                string categories = string.Empty;
+                if (row.Table.Columns.Contains("categories"))
+                {
+                    categories = row["categories"].ToString() ?? string.Empty;
+                }
+                else if (row.Table.Columns.Contains("catagories"))
+                {
+                    categories = row["catagories"].ToString() ?? string.Empty;
+                }
+
+                decimal value = 0m;
+                if (row.Table.Columns.Contains("cashvalue"))
+                {
+                    _ = decimal.TryParse(row["cashvalue"].ToString(), out value);
+                }
+
+                bool isContainerLocation = ContainsKeyword(location, StringArray);
+                bool isRoomLocation = ContainsKeyword(location, StringArray0);
+
+                Guid itemId = db.AddItem(itemName, description, value, categories);
+
+                if (isContainerLocation)
+                {
+                    if (!containers.TryGetValue(location, out Container? container))
+                    {
+                        Guid id = db.AddContainer(location, string.Empty);
+                        container = new Container(id, location, string.Empty);
+                        containers[location] = container;
+                    }
+
+                    db.AssociateItemWithContainer(itemId, container.Id);
+
+                    if (isRoomLocation)
+                    {
+                        string? roomKey = ContainsKeyword(location, StringArray1)
+                            ? location
+                            : ExtractKeyword(location, StringArray0);
+                        if (roomKey != null)
+                        {
+                            if (!rooms.TryGetValue(roomKey, out Room? room))
+                            {
+                                db.AddRoom(roomKey, string.Empty);
+                                room = db.GetRoomsList().First(r => r.Name.Equals(roomKey, StringComparison.OrdinalIgnoreCase));
+                                rooms[roomKey] = room;
+                            }
+
+                            db.SetItemsRoom(container.Id, room.Id);
+                        }
+                    }
+
+                    string[] parts = location.Split(Separator, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length == 2)
+                    {
+                        string parentName = parts[1].Trim();
+                        if (!string.IsNullOrEmpty(parentName) && ContainsKeyword(parentName, StringArray))
+                        {
+                            if (!containers.TryGetValue(parentName, out Container? parent))
+                            {
+                                Guid pid = db.AddContainer(parentName, string.Empty);
+                                parent = new Container(pid, parentName, string.Empty);
+                                containers[parentName] = parent;
+                            }
+
+                            db.SetItemsContainer(container.Id, parent.Id);
+
+                            if (isRoomLocation)
+                            {
+                                string? roomKey = ContainsKeyword(parentName, StringArray1)
+                                    ? parentName
+                                    : ExtractKeyword(parentName, StringArrayValue);
+                                if (roomKey != null)
+                                {
+                                    if (!rooms.TryGetValue(roomKey, out Room? pr))
+                                    {
+                                        db.AddRoom(roomKey, string.Empty);
+                                        pr = db.GetRoomsList().First(r => r.Name.Equals(roomKey, StringComparison.OrdinalIgnoreCase));
+                                        rooms[roomKey] = pr;
+                                    }
+
+                                    db.SetItemsRoom(parent.Id, pr.Id);
+                                }
+                            }
+                        }
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(location))
+                {
+                    string roomKey = ContainsKeyword(location, StringArray0Value)
+                        ? location
+                        : ExtractKeyword(location, StringArrayValue) ?? location;
+                    if (!rooms.TryGetValue(roomKey, out Room? room))
+                    {
+                        db.AddRoom(roomKey, string.Empty);
+                        room = db.GetRoomsList().First(r => r.Name.Equals(roomKey, StringComparison.OrdinalIgnoreCase));
+                        rooms[roomKey] = room;
+                    }
+
+                    db.AssociateItemWithRoom(itemId, room.Id);
+                }
+
+                processed++;
+                progress.Bar.Value = processed;
+                _ = progress.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { }));
             }
         }
 
@@ -403,7 +433,7 @@ namespace Item_eyez.Viewmodels
                         string? name = nameElement.GetString();
                         if (!string.IsNullOrWhiteSpace(name) &&
                             name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
-                        {
+                    {
                             msiAsset = asset;
                             break;
                         }
@@ -487,7 +517,7 @@ namespace Item_eyez.Viewmodels
 
                 // Close this instance after starting the installer so only the
                 // installed application instance remains for normal use.
-                Application.Current.Shutdown();
+                Application.Current.MainWindow.Close();
             }
             catch (Exception ex)
             {
@@ -550,7 +580,7 @@ namespace Item_eyez.Viewmodels
         }
 
         /// <summary>
-        /// Exports the current SQL database data to a JSON backup file.
+        /// Exports the inventory, including unsaved changes, to a JSON backup file.
         /// </summary>
         private void ExportDatabaseData()
         {
@@ -594,10 +624,10 @@ namespace Item_eyez.Viewmodels
             }
 
             MessageBoxResult result = MessageBox.Show(
-                "Importing data will replace the current database contents with the contents of the selected file. This cannot be undone. Do you want to continue?",
+                "Replace your account's entire inventory on the server with the selected backup? This cannot be undone.",
                 "Confirm Import",
                 MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
+                MessageBoxImage.Warning, MessageBoxResult.No);
 
             if (result != MessageBoxResult.Yes)
             {
@@ -607,7 +637,7 @@ namespace Item_eyez.Viewmodels
             try
             {
                 ItemEyezDatabase.Instance().ImportData(dialog.FileName, resetExisting: true);
-                _ = MessageBox.Show("Database import completed successfully.", "Import", MessageBoxButton.OK, MessageBoxImage.Information);
+                _ = MessageBox.Show("Backup loaded. Check the status bar for save progress.", "Import", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
@@ -653,19 +683,16 @@ namespace Item_eyez.Viewmodels
         private void ResetDatabase()
         {
             MessageBoxResult result = MessageBox.Show(
-                "Are you sure you want to delete and recreate the database? This will erase all data.",
+                "Clear your account's inventory on the server? This deletes all your items, containers and rooms and cannot be undone.",
                 "Confirm Reset",
                 MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
+                MessageBoxImage.Warning, MessageBoxResult.No);
 
             if (result == MessageBoxResult.Yes)
             {
                 try
                 {
-                    DatabaseHelper.Instance.DeleteDatabase();
-                    DatabaseHelper.Instance.CreateDatabase();
-                    ItemEyezDatabase.Instance().OnDataChanged();
-                    _ = MessageBox.Show("Database reset successfully.", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                    ItemEyezDatabase.Instance().Reset();
                 }
                 catch (Exception ex)
                 {

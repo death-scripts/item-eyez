@@ -17,7 +17,7 @@
     <DockPanel>
         <Menu DockPanel.Dock="Top" Style="{DynamicResource MenuStyle1}">
             <MenuItem Header="File">
-                <MenuItem Command="{Binding ResetDatabaseCommand}" Header="Reset Database" />
+                <MenuItem Command="{Binding ResetDatabaseCommand}" Header="Clear My Inventory..." />
                 <MenuItem Command="{Binding PopulateSampleDataCommand}" Header="Populate Sample Data" Visibility="{Binding PopulateSampleDataVisibility}" />
                 <MenuItem Command="{Binding InstallLatestReleaseCommand}" Header="Install Latest Release..." />
                 <Separator />
@@ -26,6 +26,16 @@
                 <Separator />
                 <MenuItem Command="{Binding ImportAccessCommand}" Header="Import Legacy .accdb" />
             </MenuItem>
+            <MenuItem Header="Edit">
+                <MenuItem Command="{Binding UndoCommand}" Header="Undo" />
+                <MenuItem Command="{Binding RedoCommand}" Header="Redo" />
+            </MenuItem>
+            <MenuItem Header="Account">
+                <MenuItem Click="Refresh_Click" Header="Refresh from Server" />
+                <MenuItem Click="Retry_Click" Header="Retry Save" />
+                <Separator />
+                <MenuItem Click="SignOut_Click" Header="Sign Out" />
+            </MenuItem>
             <MenuItem Header="Theme">
                 <MenuItem Header="Colorful (Theme1)" Click="Theme1_Click" />
                 <MenuItem Header="Chrome Dark (Theme2)" Click="Theme2_Click" />
@@ -33,6 +43,14 @@
                 <MenuItem Header="Dark Teal/Orange (Theme4)" Click="Theme4_Click" />
             </MenuItem>
         </Menu>
+
+        <Border DockPanel.Dock="Bottom" Background="#F6F8F8" Padding="12,6">
+            <DockPanel>
+                <TextBlock x:Name="Account" DockPanel.Dock="Right" Foreground="#355051" Margin="16,0,0,0"
+                           MaxWidth="240" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="SyncStatus" TextWrapping="Wrap" />
+            </DockPanel>
+        </Border>
 
         <!--  last child in DockPanel fills the rest by default  -->
         <views:Main_view />

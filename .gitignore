@@ -396,3 +396,14 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Per-machine inventory, OAuth configuration and local build checks
+**/App_Data/
+**/settings.local.json
+**/*.sqlite*
+**/item-eyez-backup*.json
+**/itemeyez-backup*.json
+**/item-eyez-????-??-??*.json
+/Item-eyez.Bootstrapper/SQL2025-SSEI-Expr.exe
+/artifacts/
+/.local/

@@ -1,0 +1,28 @@
+<Window
+    x:Class="Item_eyez.SignInWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Sign in to ItemEyez"
+    WindowStartupLocation="CenterScreen"
+    Width="466"
+    SizeToContent="Height"
+    ResizeMode="CanMinimize"
+    Background="#FAFBF9"
+    Foreground="#142B2B"
+    FontFamily="Segoe UI"
+    FontSize="15">
+    <StackPanel Margin="36,34,36,20">
+        <StackPanel Orientation="Horizontal">
+            <Image Source="images/item-icon.png" Width="32" Height="32" />
+            <TextBlock Text="ItemEyez" FontWeight="SemiBold" FontSize="24" Margin="10,0,0,0" />
+        </StackPanel>
+        <TextBlock Text="Sign in with Google or Facebook in your browser to open your inventory."
+                   TextWrapping="Wrap" Margin="0,20,0,24" Foreground="#435958" />
+        <Label Target="{Binding ElementName=Server}" FontSize="14" FontWeight="SemiBold" Padding="0,0,0,8">ItemEyez _website</Label>
+        <TextBox x:Name="Server" Style="{x:Null}" Padding="10,8" MinHeight="40" BorderBrush="#A4B9B6" />
+        <Button x:Name="Continue" Margin="0,14,0,0" Height="44" Background="#146760" Foreground="White"
+                Style="{x:Null}" BorderThickness="0" FontWeight="SemiBold" IsDefault="True"
+                Click="Continue_Click">Continue in browser</Button>
+        <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,14,0,0" Foreground="#435958" MinHeight="26"/>
+    </StackPanel>
+</Window>

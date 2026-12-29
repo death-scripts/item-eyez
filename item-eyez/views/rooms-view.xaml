@@ -89,7 +89,7 @@
                         <DataTemplate>
                             <TextBox
                                 Width="300"
-                                Text="{Binding Description, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}"
+                                Text="{Binding Description, UpdateSourceTrigger=LostFocus, Mode=TwoWay}"
                                 TextWrapping="Wrap" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellEditingTemplate>

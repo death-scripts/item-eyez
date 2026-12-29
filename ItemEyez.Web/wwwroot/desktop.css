@@ -1,0 +1,26 @@
+.desktop-consent {
+    display: grid;
+    min-height: 100svh;
+    place-items: center;
+    background: var(--paper);
+    color: var(--ink);
+}
+.desktop-consent main {
+    width: min(90vw, 28rem);
+    padding: clamp(1.5rem, 5vw, 2.5rem);
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 1.6rem;
+    box-shadow: 0 12px 46px #153e350c;
+}
+.desktop-consent p { line-height: 1.5; color: var(--muted); }
+.desktop-consent main > * + * { margin-top: 1rem; }
+.desktop-consent .button:not(.primary) { border-color: var(--line); }
+.desktop-consent .button { width: 100%; margin: .4rem 0; text-decoration: none; }
+.desktop-consent summary, .desktop-consent main > a:last-child {
+    display: block;
+    margin-top: 1.2rem;
+    cursor: pointer;
+    color: var(--green);
+    text-decoration: underline;
+}

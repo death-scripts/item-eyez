@@ -15,6 +15,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
@@ -31,9 +32,29 @@
                 Tag="Search"
                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
         </GroupBox>
+        <GroupBox
+            Grid.Row="1"
+            Grid.Column="0"
+            Margin="5"
+            Header="left filter">
+            <TextBox
+                HorizontalAlignment="Stretch"
+                Tag="LeftSearch"
+                Text="{Binding LeftSearchText, UpdateSourceTrigger=PropertyChanged}" />
+        </GroupBox>
+        <GroupBox
+            Grid.Row="1"
+            Grid.Column="1"
+            Margin="5"
+            Header="right filter">
+            <TextBox
+                HorizontalAlignment="Stretch"
+                Tag="RightSearch"
+                Text="{Binding RightSearchText, UpdateSourceTrigger=PropertyChanged}" />
+        </GroupBox>
         <TreeView
             Name="tree"
-            Grid.Row="1"
+            Grid.Row="2"
             Grid.Column="0"
             AllowDrop="True"
             Background="{DynamicResource TreeBackgroundBrush}"
@@ -128,7 +149,7 @@
         </TreeView>
         <TreeView
             Name="treeRight"
-            Grid.Row="1"
+            Grid.Row="2"
             Grid.Column="1"
             AllowDrop="True"
             Background="{DynamicResource TreeBackgroundBrush}"

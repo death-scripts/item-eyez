@@ -19,7 +19,6 @@
 
 using System;
 using System.Collections.ObjectModel;
-using System.Data;
 using Item_eyez.Viewmodels;
 
 namespace Item_eyez.Database
@@ -43,6 +42,14 @@ namespace Item_eyez.Database
         Guid AddContainer(string name, string description);
 
         /// <summary>
+        /// Adds a new container to the database with a specific ID.
+        /// </summary>
+        /// <param name="id">The specific ID to use.</param>
+        /// <param name="name">The name of the container.</param>
+        /// <param name="description">The description of the container.</param>
+        void AddContainer(Guid id, string name, string description);
+
+        /// <summary>
         /// Adds a new item to the database.
         /// </summary>
         /// <param name="name">The name of the item.</param>
@@ -53,11 +60,29 @@ namespace Item_eyez.Database
         Guid AddItem(string name, string description, decimal value, string categories);
 
         /// <summary>
+        /// Adds a new item to the database with a specific ID.
+        /// </summary>
+        /// <param name="id">The specific ID to use.</param>
+        /// <param name="name">The name of the item.</param>
+        /// <param name="description">The description of the item.</param>
+        /// <param name="value">The value of the item.</param>
+        /// <param name="categories">The categories of the item.</param>
+        void AddItem(Guid id, string name, string description, decimal value, string categories);
+
+        /// <summary>
         /// Adds a new room to the database.
         /// </summary>
         /// <param name="name">The name of the room.</param>
         /// <param name="description">The description of the room.</param>
         void AddRoom(string name, string description);
+
+        /// <summary>
+        /// Adds a new room to the database with a specific ID.
+        /// </summary>
+        /// <param name="id">The specific ID to use.</param>
+        /// <param name="name">The name of the room.</param>
+        /// <param name="description">The description of the room.</param>
+        void AddRoom(Guid id, string name, string description);
 
         /// <summary>
         /// Sets the parent room for a room.
@@ -116,22 +141,10 @@ namespace Item_eyez.Database
         Guid? GetContainerIdForEntity(Guid entityId);
 
         /// <summary>
-        /// Gets a DataTable of all containers.
-        /// </summary>
-        /// <returns>A DataTable of containers.</returns>
-        DataTable GetContainers();
-
-        /// <summary>
         /// Gets an ObservableCollection of containers with their relationships.
         /// </summary>
         /// <returns>An ObservableCollection of containers.</returns>
         ObservableCollection<Container> GetContainersWithRelationships();
-
-        /// <summary>
-        /// Gets a DataTable of all items.
-        /// </summary>
-        /// <returns>A DataTable of items.</returns>
-        DataTable GetItems();
 
         /// <summary>
         /// Gets the container for a given item.
@@ -161,21 +174,17 @@ namespace Item_eyez.Database
         Guid? GetRoomIdForEntity(Guid entityId);
 
         /// <summary>
-        /// Gets a DataTable of all rooms.
+        /// Gets the parent of a nested room, if any.
         /// </summary>
-        /// <returns>A DataTable of rooms.</returns>
-        DataTable GetRooms();
+        /// <param name="roomId">Room being inspected.</param>
+        /// <returns>The parent ID or null.</returns>
+        Guid? GetRoomParent(Guid roomId);
 
         /// <summary>
         /// Gets an ObservableCollection of all rooms.
         /// </summary>
         /// <returns>An ObservableCollection of rooms.</returns>
         ObservableCollection<Room> GetRoomsList();
-
-        /// <summary>
-        /// Raises the DataChanged event.
-        /// </summary>
-        void OnDataChanged();
 
         /// <summary>
         /// Sets the container for an item.

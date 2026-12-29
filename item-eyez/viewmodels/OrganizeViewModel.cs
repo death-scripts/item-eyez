@@ -17,7 +17,6 @@
 //              ╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝╚═╝        ╚═╝   ╚══════╝
 // ----------------------------------------------------------------------------
 using System.Collections.ObjectModel;
-using System.Data;
 using Item_eyez.Database;
 
 namespace Item_eyez.Viewmodels
@@ -42,6 +41,16 @@ namespace Item_eyez.Viewmodels
         /// The search text.
         /// </summary>
         private string searchText = string.Empty;
+
+        /// <summary>
+        /// The left search text.
+        /// </summary>
+        private string leftSearchText = string.Empty;
+
+        /// <summary>
+        /// The right search text.
+        /// </summary>
+        private string rightSearchText = string.Empty;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="OrganizeViewModel"/> class.
@@ -104,6 +113,40 @@ namespace Item_eyez.Viewmodels
         }
 
         /// <summary>
+        /// Gets or sets the left search text.
+        /// </summary>
+        public string LeftSearchText
+        {
+            get => this.leftSearchText;
+            set
+            {
+                if (this.leftSearchText != value)
+                {
+                    this.leftSearchText = value;
+                    this.OnPropertyChanged(nameof(this.LeftSearchText));
+                    this.ApplySearch();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the right search text.
+        /// </summary>
+        public string RightSearchText
+        {
+            get => this.rightSearchText;
+            set
+            {
+                if (this.rightSearchText != value)
+                {
+                    this.rightSearchText = value;
+                    this.OnPropertyChanged(nameof(this.RightSearchText));
+                    this.ApplySearch();
+                }
+            }
+        }
+
+        /// <summary>
         /// Loads this instance.
         /// </summary>
         public void Load()
@@ -120,15 +163,6 @@ namespace Item_eyez.Viewmodels
             }
 
             this.Roots.Clear();
-            DataTable? roomsTable = null;
-            try
-            {
-                roomsTable = this.db.GetRooms();
-            }
-            catch
-            {
-                // In tests or mock scenarios, GetRooms may not be implemented; treat as no parent relationships.
-            }
 
             ObservableCollection<Room> rooms = this.db.GetRoomsList();
             ObservableCollection<Container> containers = this.db.GetContainersWithRelationships();
@@ -136,21 +170,6 @@ namespace Item_eyez.Viewmodels
 
             Dictionary<Guid, HierarchyNode> roomNodes = rooms.ToDictionary(r => r.Id, r => new HierarchyNode(r));
             Dictionary<Guid, HierarchyNode> containerNodes = containers.ToDictionary(c => c.Id, c => new HierarchyNode(c));
-            Dictionary<Guid, Guid?> roomParentMap = [];
-            if (roomsTable != null)
-            {
-                foreach (DataRow row in roomsTable.Rows)
-                {
-                    Guid id = (Guid)row["id"];
-                    Guid? parentId = null;
-                    if (roomsTable.Columns.Contains("parent_room_id") && row["parent_room_id"] != DBNull.Value)
-                    {
-                        parentId = (Guid)row["parent_room_id"];
-                    }
-
-                    roomParentMap[id] = parentId;
-                }
-            }
 
             // link containers
             foreach (Container container in containers)
@@ -209,7 +228,7 @@ namespace Item_eyez.Viewmodels
             {
                 Guid id = pair.Key;
                 HierarchyNode node = pair.Value;
-                if (roomParentMap.TryGetValue(id, out Guid? parentId) && parentId.HasValue && roomNodes.TryGetValue(parentId.Value, out HierarchyNode? parentNode))
+                if (this.db.GetRoomParent(id) is Guid parentId && roomNodes.TryGetValue(parentId, out HierarchyNode? parentNode))
                 {
                     parentNode.Children.Add(node);
                 }
@@ -258,22 +277,22 @@ namespace Item_eyez.Viewmodels
         {
             foreach (HierarchyNode node in this.Roots)
             {
-                _ = this.MarkMatches(node);
+                _ = this.MarkMatches(node, this.LeftSearchText);
             }
 
             foreach (HierarchyNode node in this.RightRoots)
             {
-                _ = this.MarkMatches(node);
+                _ = this.MarkMatches(node, this.RightSearchText);
             }
 
             foreach (HierarchyNode node in this.Roots)
             {
-                _ = this.UpdateVisibility(node);
+                _ = this.UpdateVisibility(node, this.LeftSearchText);
             }
 
             foreach (HierarchyNode node in this.RightRoots)
             {
-                _ = this.UpdateVisibility(node);
+                _ = this.UpdateVisibility(node, this.RightSearchText);
             }
         }
 
@@ -308,21 +327,29 @@ namespace Item_eyez.Viewmodels
         /// Marks the matches.
         /// </summary>
         /// <param name="node">The node.</param>
+        /// <param name="extraSearch">The extra search text.</param>
         /// <returns>
         /// The boolean.
         /// </returns>
-        private bool MarkMatches(HierarchyNode node)
+        private bool MarkMatches(HierarchyNode node, string extraSearch)
         {
-            bool selfMatch = !string.IsNullOrWhiteSpace(this.SearchText) &&
-                             node.Name.Contains(this.SearchText, StringComparison.OrdinalIgnoreCase);
+            bool globalMatch = string.IsNullOrWhiteSpace(this.SearchText) ||
+                               node.Name.Contains(this.SearchText, StringComparison.OrdinalIgnoreCase);
+            bool localMatch = string.IsNullOrWhiteSpace(extraSearch) ||
+                              node.Name.Contains(extraSearch, StringComparison.OrdinalIgnoreCase);
+
+            bool selfMatch = globalMatch && localMatch;
+
             bool childMatch = false;
             foreach (HierarchyNode child in node.Children)
             {
-                childMatch |= this.MarkMatches(child);
+                childMatch |= this.MarkMatches(child, extraSearch);
             }
 
             node.IsMatch = selfMatch;
-            if (!string.IsNullOrWhiteSpace(this.SearchText))
+
+            bool anySearch = !string.IsNullOrWhiteSpace(this.SearchText) || !string.IsNullOrWhiteSpace(extraSearch);
+            if (anySearch)
             {
                 node.IsExpanded = node.IsExpanded || childMatch || (selfMatch && node.Children.Count > 0);
             }
@@ -392,18 +419,20 @@ namespace Item_eyez.Viewmodels
         /// Updates the visibility.
         /// </summary>
         /// <param name="node">The node.</param>
+        /// <param name="extraSearch">The extra search text.</param>
         /// <returns>
         /// The boolean.
         /// </returns>
-        private bool UpdateVisibility(HierarchyNode node)
+        private bool UpdateVisibility(HierarchyNode node, string extraSearch)
         {
             bool childVisible = false;
             foreach (HierarchyNode child in node.Children)
             {
-                childVisible |= this.UpdateVisibility(child);
+                childVisible |= this.UpdateVisibility(child, extraSearch);
             }
 
-            bool visible = string.IsNullOrWhiteSpace(this.SearchText) || node.IsMatch || childVisible;
+            bool anySearch = !string.IsNullOrWhiteSpace(this.SearchText) || !string.IsNullOrWhiteSpace(extraSearch);
+            bool visible = !anySearch || node.IsMatch || childVisible;
             node.IsVisible = visible;
             return node.IsMatch || childVisible;
         }

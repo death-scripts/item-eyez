@@ -443,7 +443,7 @@ namespace Item_eyez.Viewmodels
             if (this.SelectedRoom != null)
             {
                 this.Containers = new ObservableCollection<Container>(
-                    allContainers.Where(container => container.StoredIn.Id == this.SelectedRoom.Id));
+                    allContainers.Where(container => container.StoredIn?.Id == this.SelectedRoom.Id));
             }
             else
             {

@@ -1,0 +1,114 @@
+name: Deploy ItemEyez web and API
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: production-release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ github.ref == 'refs/heads/master' && !github.event.deleted }}
+    runs-on: windows-2025
+    env:
+      ASSET: ItemEyez.Web-win-x64.zip
+      VM_SETUP: ItemEyez-VM-Setup.zip
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test web and API
+        run: dotnet test ItemEyez.Web.Tests/ItemEyez.Web.Tests.csproj -c Release
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Test browser inventory operations
+        run: node --test ItemEyez.Web.Tests/inventory.test.mjs
+
+      - name: Test VM deployment scripts
+        shell: powershell
+        run: .\deploy\Test-Deployment.ps1
+
+      - name: Publish for Windows IIS
+        run: dotnet publish ItemEyez.Web/ItemEyez.Web.csproj -c Release -r win-x64 --self-contained true -o publish
+
+      - name: Check the published site and database
+        shell: pwsh
+        run: |
+          if (!(Test-Path -LiteralPath publish/web.config -PathType Leaf)) {
+              throw "IIS web.config is missing from the publish output."
+          }
+
+          $url = 'http://127.0.0.1:5187'
+          # Run a copy to keep the database and key ring out of the release ZIP.
+          $publish = "$env:RUNNER_TEMP/ItemEyez"
+          Copy-Item -LiteralPath publish -Destination $publish -Recurse
+          $env:ItemEyez__SettingsPath = "$publish/no-settings.json"
+          $site = Start-Process -FilePath "$publish/ItemEyez.Web.exe" -ArgumentList '--urls', $url -WorkingDirectory $publish -WindowStyle Hidden -PassThru
+          try {
+              $response = $null
+              for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                  if ($site.HasExited) { throw "The web process exited with code $($site.ExitCode)." }
+                  try {
+                      $response = Invoke-WebRequest "$url/" -TimeoutSec 2
+                      break
+                  } catch {
+                      Start-Sleep -Seconds 1
+                  }
+              }
+              $expected = Get-Content -LiteralPath "$publish/wwwroot/index.html" -Raw
+              if ($response.StatusCode -ne 200 -or $response.Content -cne $expected) {
+                  throw "The published app did not serve the expected home page."
+              }
+              if ((Invoke-RestMethod "$url/health" -TimeoutSec 5) -cne 'OK') {
+                  throw 'Health check failed.'
+              }
+          } finally {
+              if (!$site.HasExited) { $site.Kill(); $site.WaitForExit() }
+              $site.Dispose()
+          }
+
+      - name: Package the site and checksum
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath publish/App_Data) { throw 'Unexpected data directory in publish output.' }
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path publish).Path, "$PWD/$env:ASSET")
+          $hash = (Get-FileHash -LiteralPath $env:ASSET -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "$env:ASSET.sha256" -Value $hash -Encoding ascii -NoNewline
+          Compress-Archive -LiteralPath deploy/Install-ItemEyez.ps1,deploy/Update-ItemEyez.ps1,deploy/README.md -DestinationPath $env:VM_SETUP
+
+      - name: Publish the release for the VM
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: production-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # GraphQL can find an unfinished draft even before its tag exists.
+          state=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -f tag="$TAG" \
+            -f query='query($owner:String!,$repo:String!,$tag:String!) {
+              repository(owner:$owner,name:$repo) { release(tagName:$tag) { isDraft } }
+            }' --jq '.data.repository.release | if . == null then "missing" elif .isDraft then "draft" else "published" end')
+          if [[ "$state" == published ]]; then
+            echo "The release for $GITHUB_SHA is already published."
+            exit 0
+          fi
+          if [[ "$state" == missing ]]; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+              --title "Production ${GITHUB_SHA:0:12}" --notes "Windows IIS build of $GITHUB_SHA."
+          fi
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" "$VM_SETUP" --clobber
+          gh release edit "$TAG" --draft=false --latest=false
