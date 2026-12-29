@@ -26,6 +26,11 @@ $tokenFile = Join-Path $dataRoot 'github-token.txt'
 $updater = Join-Path $dataRoot 'Update-ItemEyez.ps1'
 $source = Join-Path $PSScriptRoot 'Update-ItemEyez.ps1'
 
+if (!$DeferSignIn -and ($RefreshProviders -or !(Test-Path -LiteralPath $appSettings)) -and
+    !(Test-Path -LiteralPath (Join-Path $appRoot 'sqlserver.json') -PathType Leaf)) {
+    throw 'Install with -DeferSignIn, run Install-ItemEyezSql.ps1, then return with -RefreshProviders.'
+}
+
 if ($PSVersionTable.PSEdition -ne 'Desktop' -or ![Environment]::Is64BitProcess) {
     throw 'Run this installer with 64-bit Windows PowerShell (powershell.exe).'
 }
@@ -163,7 +168,7 @@ if ($configureProviders) {
     if ($DeferSignIn) {
         # Allow HTTPS setup before provider registration. Never replace a configured provider in this mode.
         $providerSettings = @{ PublicOrigin = "https://$HostName"; Authentication = @{ PendingRegistration = $true } } | ConvertTo-Json -Depth 4
-        Write-Warning 'All sign-in is disabled. Rerun the installer with -RefreshProviders after OAuth registration.'
+        Write-Warning 'Sign-in is disabled. Run Install-ItemEyezSql.ps1 before returning with -RefreshProviders.'
     } else {
         $providerSettings = Read-ProviderSettings
     }

@@ -8,10 +8,27 @@ namespace ItemEyez.Web;
 internal sealed record Account(string Provider, string Subject, string Name);
 
 /// <summary>
-/// A single VM owns the database. The account key always comes from the authenticated
-/// principal. Conditional updates prevent one client overwriting another's newer work.
+/// The account key comes from the authenticated principal. Every provider must
+/// check the version and save the entire inventory in one transaction.
 /// </summary>
-internal sealed class InventoryStore(string directory)
+internal abstract class InventoryStore
+{
+    public const int SessionSeconds = 8 * 60 * 60;
+    public static string RandomToken() => WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+    public static string Digest(string token) =>
+        WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
+
+    public abstract void Initialize();
+    public abstract bool Healthy();
+    public abstract (string Version, string Json) Read(Account owner);
+    public abstract string? Replace(Account owner, string expected, string json);
+    public abstract string CreateSession(Account owner);
+    public abstract Account? Lookup(string token);
+    public abstract void Revoke(string token);
+}
+
+// Development previews and the initial IIS landing page before SQL provisioning.
+internal sealed class SqliteInventoryStore(string directory) : InventoryStore
 {
     private readonly string connectionString = new SqliteConnectionStringBuilder
     {
@@ -20,8 +37,6 @@ internal sealed class InventoryStore(string directory)
         DefaultTimeout = 5,
     }.ToString();
 
-    public const int SessionSeconds = 8 * 60 * 60;
-
     private SqliteConnection Open()
     {
         var db = new SqliteConnection(connectionString);
@@ -29,7 +44,7 @@ internal sealed class InventoryStore(string directory)
         return db;
     }
 
-    public void Initialize()
+    public override void Initialize()
     {
         using var db = Open();
         using var command = db.CreateCommand();
@@ -54,7 +69,15 @@ internal sealed class InventoryStore(string directory)
         command.ExecuteNonQuery();
     }
 
-    public bool Healthy()
+    public bool IsEmpty()
+    {
+        using var db = Open();
+        using var command = db.CreateCommand();
+        command.CommandText = "SELECT NOT EXISTS (SELECT 1 FROM inventories) AND NOT EXISTS (SELECT 1 FROM desktop_sessions)";
+        return (long)command.ExecuteScalar()! == 1;
+    }
+
+    public override bool Healthy()
     {
         // An empty table is healthy. Opening the schema and reading a row must succeed.
         try
@@ -71,7 +94,7 @@ internal sealed class InventoryStore(string directory)
         }
     }
 
-    public (string Version, string Json) Read(Account owner)
+    public override (string Version, string Json) Read(Account owner)
     {
         using var db = Open();
         using var query = db.CreateCommand();
@@ -100,7 +123,7 @@ internal sealed class InventoryStore(string directory)
         return (created.GetString(0), created.GetString(1));
     }
 
-    public string? Replace(Account owner, string expected, string json)
+    public override string? Replace(Account owner, string expected, string json)
     {
         using var db = Open();
         using var command = db.CreateCommand();
@@ -122,12 +145,7 @@ internal sealed class InventoryStore(string directory)
         command.Parameters.AddWithValue("$subject", owner.Subject);
     }
 
-    public static string RandomToken() => WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-
-    public static string Digest(string token) =>
-        WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
-
-    public string CreateSession(Account owner)
+    public override string CreateSession(Account owner)
     {
         string token = RandomToken();
         using var db = Open();
@@ -145,7 +163,7 @@ internal sealed class InventoryStore(string directory)
         return token;
     }
 
-    public Account? Lookup(string token)
+    public override Account? Lookup(string token)
     {
         using var db = Open();
         using var command = db.CreateCommand();
@@ -158,7 +176,7 @@ internal sealed class InventoryStore(string directory)
         return row.Read() ? new Account(row.GetString(0), row.GetString(1), row.GetString(2)) : null;
     }
 
-    public void Revoke(string token)
+    public override void Revoke(string token)
     {
         using var db = Open();
         using var command = db.CreateCommand();

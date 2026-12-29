@@ -43,7 +43,23 @@ builder.Services.AddAntiforgery(options =>
 var keys = builder.Services.AddDataProtection().SetApplicationName("ItemEyez")
     .PersistKeysToFileSystem(Directory.CreateDirectory(Path.Combine(dataPath, "keys")));
 if (OperatingSystem.IsWindows() && configured) keys.ProtectKeysWithDpapi(protectToLocalMachine: true);
-var store = new InventoryStore(dataPath);
+// SQL settings are independent of OAuth credentials and live outside release folders.
+// An invalid SQL setting must never redirect writes into a different database.
+string? sqlSettings = configured ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(settings!))!, "sqlserver.json") : null;
+string? sql = builder.Configuration.GetConnectionString("ItemEyez");
+if (File.Exists(sqlSettings))
+{
+    using var config = JsonDocument.Parse(File.ReadAllText(sqlSettings));
+    if (!config.RootElement.TryGetProperty("ConnectionStrings", out var connections) ||
+        !connections.TryGetProperty("ItemEyez", out var connection) || connection.ValueKind != JsonValueKind.String ||
+        string.IsNullOrWhiteSpace(sql = connection.GetString()))
+        throw new InvalidOperationException("Missing ConnectionStrings:ItemEyez in sqlserver.json.");
+}
+if (sql is not null && string.IsNullOrWhiteSpace(sql))
+    throw new InvalidOperationException("The ItemEyez SQL Server connection string is empty.");
+if (configured && origin is not null && sql is null && signIn.Providers.Count > 0)
+    throw new InvalidOperationException("Provision SQL Server Express before enabling production sign-in.");
+InventoryStore store = sql is not null ? new SqlServerInventoryStore(sql) : new SqliteInventoryStore(dataPath);
 store.Initialize();
 builder.Services.AddSingleton(store);
 
@@ -107,7 +123,18 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapGet("/health", () => store.Healthy() ? Results.Text("OK") : Results.StatusCode(503));
+app.MapGet("/health", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    if (!store.Healthy()) return Results.StatusCode(503);
+    context.Response.Headers["X-ItemEyez-Database"] = store is SqlServerInventoryStore ? "SqlServer" : "Sqlite";
+    // Only the local installer can check whether the pending site is safe to switch.
+    if (store is SqliteInventoryStore preview && signIn.Providers.Count == 0 &&
+        builder.Configuration.GetValue<bool>("Authentication:PendingRegistration") &&
+        context.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote) && preview.IsEmpty())
+        context.Response.Headers["X-ItemEyez-Sqlite-Empty"] = "true";
+    return Results.Text("OK");
+});
 signIn.Map(app);
 app.MapDesktop(signIn);
 

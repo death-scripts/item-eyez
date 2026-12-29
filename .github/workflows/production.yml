@@ -31,6 +31,10 @@ jobs:
       - name: Test web and API
         run: dotnet test ItemEyez.Web.Tests/ItemEyez.Web.Tests.csproj -c Release
 
+      - name: Exercise the SQL Server schema and API on Express LocalDB
+        shell: powershell
+        run: .\deploy\Test-SqlExpress.ps1 -Instance '(localdb)\MSSQLLocalDB'
+
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -51,6 +55,10 @@ jobs:
           if (!(Test-Path -LiteralPath publish/web.config -PathType Leaf)) {
               throw "IIS web.config is missing from the publish output."
           }
+          if ((Get-FileHash publish/SqlServer.sql).Hash -ne (Get-FileHash ItemEyez.Web/SqlServer.sql).Hash) {
+              throw "The site and setup package must contain the same SQL schema."
+          }
+          if (Test-Path -LiteralPath publish/sqlserver.json) { throw "Unexpected SQL configuration in site." }
 
           $url = 'http://127.0.0.1:5187'
           # Run a copy to keep the database and key ring out of the release ZIP.
@@ -88,7 +96,7 @@ jobs:
           [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path publish).Path, "$PWD/$env:ASSET")
           $hash = (Get-FileHash -LiteralPath $env:ASSET -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -LiteralPath "$env:ASSET.sha256" -Value $hash -Encoding ascii -NoNewline
-          Compress-Archive -LiteralPath deploy/Install-ItemEyez.ps1,deploy/Update-ItemEyez.ps1,deploy/README.md -DestinationPath $env:VM_SETUP
+          Compress-Archive -LiteralPath deploy/Install-ItemEyez.ps1,deploy/Update-ItemEyez.ps1,deploy/Install-ItemEyezSql.ps1,ItemEyez.Web/SqlServer.sql,deploy/README.md -DestinationPath $env:VM_SETUP
 
       - name: Publish the release for the VM
         shell: bash

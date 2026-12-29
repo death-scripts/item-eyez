@@ -44,6 +44,10 @@ jobs:
           -c $env:Configuration --no-build
           --logger trx --results-directory .\TestResults
 
+      - name: Exercise SQL Server Express storage
+        shell: powershell
+        run: .\deploy\Test-SqlExpress.ps1 -Instance '(localdb)\MSSQLLocalDB'
+
       - uses: actions/setup-node@v6
         with:
           node-version: 24

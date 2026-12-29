@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 # Offline checks. No IIS, repository access, credentials or admin rights needed.
 $ErrorActionPreference = 'Stop'
-foreach ($name in 'Install-ItemEyez.ps1','Update-ItemEyez.ps1') {
+foreach ($name in 'Install-ItemEyez.ps1','Update-ItemEyez.ps1','Install-ItemEyezSql.ps1','Test-SqlExpress.ps1') {
     $errors = $null
     $scriptAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name), [ref]$null, [ref]$errors)
     if ($errors) { throw ($errors -join [Environment]::NewLine) }

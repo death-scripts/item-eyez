@@ -7,7 +7,8 @@ param(
     [ValidateRange(0, 900)]
     [int]$WaitSeconds = 0,
     [ValidateSet('Google', 'Facebook')]
-    [string[]]$RequireProvider = @()
+    [string[]]$RequireProvider = @(),
+    [switch]$RequireSqlServer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +27,12 @@ function Read-PublicEndpoint([string]$Path, [int]$Expected = 200) {
     try {
         $status = [int]$response.StatusCode
         if ($status -ne $Expected) { throw "$Path returned $status. Expected $Expected." }
+        if ($Path -eq '/health') {
+            if ($response.Headers.Contains('X-ItemEyez-Sqlite-Empty')) { throw 'Unexpected internal setup header.' }
+            $script:database = $response.Headers.GetValues('X-ItemEyez-Database') -join ','
+            if ($script:database -notin 'SqlServer','Sqlite') { throw 'Unexpected database provider.' }
+            if ($RequireSqlServer -and $script:database -ne 'SqlServer') { throw 'Waiting for SQL Express activation.' }
+        }
         if ($Expected -eq 200) { return $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() }
     } finally { $response.Dispose() }
 }
@@ -64,5 +71,8 @@ try {
         if ($provider -notin $session.providers) { throw "$provider is not configured." }
     }
     $providers = if ($session.providers.Count) { $session.providers -join ', ' } else { 'pending registration' }
-    Write-Output "Verified $Revision at $($client.BaseAddress) with a healthy database and private inventory. Sign-in providers are $providers."
+    if ($session.providers.Count -and $script:database -ne 'SqlServer') {
+        throw 'Production sign-in requires SQL Server.'
+    }
+    Write-Output "Verified $Revision at $($client.BaseAddress) with a healthy $script:database database and private inventory. Sign-in providers are $providers."
 } finally { $client.Dispose() }

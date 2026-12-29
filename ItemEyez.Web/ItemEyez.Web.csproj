@@ -4,15 +4,17 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <UserSecretsId>death-scripts-itemeyez-web</UserSecretsId>
-    <DefaultItemExcludes>$(DefaultItemExcludes);App_Data/**;settings.local.json</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);App_Data/**;settings.local.json;sqlserver.json</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Facebook" Version="10.0.16" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.8" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Item-eyez/Database/DatabaseExportModel.cs" Link="Inventory/DatabaseExportModel.cs" />
     <Compile Include="../Item-eyez/Database/InventoryValidation.cs" Link="Inventory/InventoryValidation.cs" />
+    <None Update="SqlServer.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

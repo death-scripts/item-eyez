@@ -22,7 +22,7 @@ The production address is [https://itemeyez.us](https://itemeyez.us). The VM ins
 
 * Each push to `master` runs [production.yml](.github/workflows/production.yml). GitHub tests the API and website, publishes a self-contained Windows x64 site and creates a release for that commit.
 * One-time VM setup creates the **ItemEyez** IIS site and scheduled updater. Every two minutes it looks for the current commit's release, verifies the package checksum, switches to the new files and checks the revision and database. Failed checks restore the last site files.
-* The database and key ring live outside the deployed site under `C:\ProgramData\ItemEyez\app\data`. The API is the only database client. Back up the data directory and protected settings as described in the deployment guide. Code rollback leaves the database intact.
+* Production uses **SQL Server Express** on the IIS VM. In SSMS connect locally to `.\SQLEXPRESS` (or the Express instance printed by setup) and expand **Databases → ITEMEYEZ → Tables**. The web API connects with its Windows app pool identity. The desktop and browser never need SQL credentials. The protected IIS settings and key ring are separate from the database. See the [SQL setup and backup instructions](deploy/README.md#sql-server-express).
 * The separate [Windows release workflow](.github/workflows/release.yml) creates the MSI and EXE on a version tag such as `v1.0.2.0` or a manual release. The desktop app remembers the site address. Set `ITEMEYEZ_API_URL` to prefill it. Use the site's HTTPS origin without a path.
 
 ## Move an existing inventory
@@ -51,11 +51,12 @@ dotnet test Item-eyez.Tests -c Release
 dotnet test ItemEyez.Web.Tests -c Release
 node --test ItemEyez.Web.Tests/inventory.test.mjs
 powershell.exe -NoProfile -File .\deploy\Test-Deployment.ps1
+powershell.exe -NoProfile -File .\deploy\Test-SqlExpress.ps1
 dotnet build Item-eyez.Bootstrapper/Item-eyez.Bootstrapper.wixproj -c Release
 dotnet publish ItemEyez.Web -c Release -r win-x64 --self-contained true -o artifacts/website
 ```
 
-The MSI is in `Item-eyez.Installer\bin\x64\Release` and the bundle is in `Item-eyez.Bootstrapper\bin\x64\Release`. The web tests run both authentication handlers with simulated provider HTTP responses and a temporary SQLite database. Set `ITEMEYEZ_TEST_BACKUP` to a local import file to exercise its round trip in the test process.
+The MSI is in `Item-eyez.Installer\bin\x64\Release` and the bundle is in `Item-eyez.Bootstrapper\bin\x64\Release`. The default web tests and local preview use SQLite. Both authentication handlers use simulated provider responses in tests. Run the SQL test script from Windows PowerShell with permission to create a database on local Express. It creates a random `ItemEyezTest_<guid>` database, applies the schema twice, runs the API tests and drops only that database. CI uses `-Instance '(localdb)\MSSQLLocalDB'`. Set `ITEMEYEZ_TEST_BACKUP` to a local import file to exercise its round trip.
 
 ## API and sessions
 

@@ -400,6 +400,10 @@ FodyWeavers.xsd
 # Per-machine inventory, OAuth configuration and local build checks
 **/App_Data/
 **/settings.local.json
+**/sqlserver.json
+**/*.bak
+**/*.mdf
+**/*.ldf
 **/*.sqlite*
 **/item-eyez-backup*.json
 **/itemeyez-backup*.json
