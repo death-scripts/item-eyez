@@ -47,6 +47,14 @@ If you omitted the thumbprint, issue a certificate for the ItemEyez hostname and
 
 ## Operation and recovery
 
+After publishing, the workflow waits up to seven minutes for the VM to serve that commit over HTTPS. It checks the home page, database, anonymous session, and inventory access. A newer push takes over verification if the VM skips an intermediate release. A failed public check flags the workflow for investigation. The VM handles local rollback separately.
+
+Run the same read-only checks from a checkout of the deployed commit. Omit either provider until you have configured it, or omit the entire `-RequireProvider` argument while registration is pending. This confirms the advertised providers. Complete a browser login to test the credentials.
+
+```powershell
+.\deploy\Test-Production.ps1 -Revision (git rev-parse HEAD) -RequireProvider Google,Facebook
+```
+
 * Every push to `master` tests the API and deployment scripts, starts a copy of the published Windows x64 site to check its database and home page, then uploads a release tagged `production-<commit SHA>`. Use **Run workflow** on `master` to resume an incomplete release. Desktop installer releases use a separate workflow.
 * The updater checks the branch head and release SHA-256 checksum before switching IIS to a new folder in `C:\inetpub\ItemEyez\releases`. Only the ItemEyez pool recycles. A failed health or revision check restores the previous site files. The updater keeps the previous release and skips a failed commit until a new one arrives.
 * Check `C:\ProgramData\ItemEyez\update.log` for deployment results. If a VM issue caused a rejection, fix it, remove **only** `C:\ProgramData\ItemEyez\rejected-sha.txt` and start the scheduled task again. A missing release leaves the previous version serving requests.

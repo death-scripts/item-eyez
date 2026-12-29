@@ -112,3 +112,19 @@ jobs:
           fi
           gh release upload "$TAG" "$ASSET" "$ASSET.sha256" "$VM_SETUP" --clobber
           gh release edit "$TAG" --draft=false --latest=false
+
+  verify:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the public IIS release and anonymous access
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./deploy/Test-Production.ps1 -Revision $env:GITHUB_SHA -WaitSeconds 420
