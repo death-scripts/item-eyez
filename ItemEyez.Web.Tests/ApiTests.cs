@@ -107,6 +107,32 @@ public class ApiTests
     }
 
     [TestMethod]
+    public async Task DeferredSetupOnlyServesTheLandingPageAndKeepsInventoryPrivate()
+    {
+        var path = Path.Combine(data, "settings.json");
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(new
+        {
+            PublicOrigin = Origin,
+            Authentication = new { PendingRegistration = true }
+        }));
+        using var pending = site.WithWebHostBuilder(builder => builder.UseSetting("ItemEyez:SettingsPath", path));
+        using var client = pending.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri(Origin),
+            AllowAutoRedirect = false,
+        });
+        Assert.AreEqual(HttpStatusCode.OK, (await client.GetAsync("/")).StatusCode);
+        Assert.AreEqual("OK", await client.GetStringAsync("/health"));
+        var session = await client.GetFromJsonAsync<JsonElement>("/api/session");
+        Assert.AreEqual(0, session.GetProperty("providers").GetArrayLength());
+        foreach (var provider in new[] { "Google", "Facebook", "Development" })
+            Assert.AreEqual(HttpStatusCode.NotFound, (await client.GetAsync("/auth/login/" + provider)).StatusCode);
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await client.GetAsync(Inventory)).StatusCode);
+        client.DefaultRequestHeaders.Add("X-ItemEyez", "1");
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await client.PutAsJsonAsync(Inventory, Example())).StatusCode);
+    }
+
+    [TestMethod]
     public async Task ProductionHostRedirectsToHttpsAndKeepsTheLocalIisProbeWorking()
     {
         using var client = Client();

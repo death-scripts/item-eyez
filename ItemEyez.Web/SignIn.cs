@@ -46,6 +46,9 @@ internal sealed class SignIn
             };
         }).AddScheme<AuthenticationSchemeOptions, DesktopAuthentication>(Desktop, null);
 
+        // Public landing page only while the operator sets up HTTPS and registers providers.
+        if (builder.Configuration.GetValue<bool>("Authentication:PendingRegistration")) return;
+
         var google = builder.Configuration.GetSection("Authentication:Google");
         if (Configured(google, "ClientId", "ClientSecret"))
         {

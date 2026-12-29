@@ -6,11 +6,13 @@ param(
     [string]$HostName = 'itemeyez.us',
     [ValidatePattern('^[0-9a-fA-F]{40}$')]
     [string]$CertificateThumbprint,
+    [switch]$DeferSignIn,
     [switch]$RefreshToken,
     [switch]$RefreshProviders
 )
 
 $ErrorActionPreference = 'Stop'
+if ($DeferSignIn -and $RefreshProviders) { throw 'Choose either -DeferSignIn or -RefreshProviders.' }
 $siteName = 'ItemEyez'
 $repository = 'death-scripts/item-eyez'
 $dataRoot = 'C:\ProgramData\ItemEyez'
@@ -111,8 +113,11 @@ function Read-HiddenText([string]$Prompt) {
 }
 
 function Set-RepositoryAccess {
-    Write-Host "Enter a fine-grained GitHub token for $repository with Contents read access. Leave blank for a public repository."
-    $plain = Read-HiddenText 'GitHub token (hidden)'
+    $plain = ''
+    if (!$DeferSignIn -or $RefreshToken) {
+        Write-Host "Enter a fine-grained GitHub token for $repository with Contents read access. Leave blank for a public repository."
+        $plain = Read-HiddenText 'GitHub token (hidden)'
+    }
     $bytes = [Text.Encoding]::UTF8.GetBytes($plain)
     try {
         $headers = @{ 'User-Agent' = 'ItemEyez-Setup' }
@@ -154,7 +159,15 @@ Set-DeploymentDirectoryAcl $dataRoot
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 if ($RefreshToken -or !$isInstalled) { Set-RepositoryAccess }
 $configureProviders = $RefreshProviders -or !(Test-Path -LiteralPath $appSettings -PathType Leaf)
-if ($configureProviders) { $providerSettings = Read-ProviderSettings }
+if ($configureProviders) {
+    if ($DeferSignIn) {
+        # Allow HTTPS setup before provider registration. Never replace a configured provider in this mode.
+        $providerSettings = @{ PublicOrigin = "https://$HostName"; Authentication = @{ PendingRegistration = $true } } | ConvertTo-Json -Depth 4
+        Write-Warning 'All sign-in is disabled. Rerun the installer with -RefreshProviders after OAuth registration.'
+    } else {
+        $providerSettings = Read-ProviderSettings
+    }
+}
 
 @{ Repository = $repository; HostName = $HostName } | ConvertTo-Json | Set-Content -LiteralPath $settingsFile -Encoding UTF8
 Copy-Item -LiteralPath $source -Destination $updater -Force

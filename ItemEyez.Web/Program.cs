@@ -30,7 +30,8 @@ if ((configured || origin is not null) &&
 
 bool development = builder.Environment.IsDevelopment() && origin is null;
 var signIn = new SignIn(builder, development);
-if (origin is not null && signIn.Providers.Count == 0)
+if (origin is not null && signIn.Providers.Count == 0 &&
+    !builder.Configuration.GetValue<bool>("Authentication:PendingRegistration"))
     throw new InvalidOperationException("Configure at least one external login provider.");
 builder.Services.AddSingleton(signIn);
 builder.Services.AddAuthorization();

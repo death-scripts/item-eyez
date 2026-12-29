@@ -76,7 +76,7 @@ async function start() {
       const providers = ["Google", "Facebook", "Development"].filter(name => session.providers.includes(name));
       for (const name of providers) $("#" + name).hidden = false;
       if (providers.length) status.hidden = true;
-      else status.textContent = "Sign-in is unavailable. The site administrator needs to enable Google or Facebook.";
+      else status.textContent = "Sign-in is being set up. Please check back soon.";
       if (new URLSearchParams(location.search).get("error") === "login") {
         message($("#alert"), "Sign-in didn’t finish. Choose a provider to try again.");
       }

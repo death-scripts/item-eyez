@@ -19,6 +19,12 @@ The website and API share a dedicated IIS site and application pool named **Item
 
 Push the changes to `master`. Once the [deployment workflow](https://github.com/death-scripts/item-eyez/actions/workflows/production.yml) succeeds, download **ItemEyez-VM-Setup.zip** from the corresponding [production release](https://github.com/death-scripts/item-eyez/releases). Extract the ZIP to a folder on the VM. Open **64-bit Windows PowerShell as Administrator** in that folder.
 
+To publish the landing page and enable deployment before the provider registrations are ready, run the command below. It uses public GitHub downloads and leaves all inventory access disabled on a new installation. It preserves existing provider settings on subsequent runs. Once HTTPS and the providers are ready, rerun the installer with `-RefreshProviders` in place of `-DeferSignIn` and enter the IDs and secrets at the prompts.
+
+```powershell
+.\Install-ItemEyez.ps1 -DeferSignIn
+```
+
 If you have a valid certificate for this hostname with a private key in the local machine's Personal store, supply its thumbprint without spaces. This installs a dedicated [HTTPS binding with SNI](https://learn.microsoft.com/en-us/iis/configuration/system.applicationhost/sites/site/bindings/binding).
 
 ```powershell
